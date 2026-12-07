@@ -16,8 +16,8 @@
 Transitioning from experimental Jupyter notebooks to production requires strict engineering rigor:
 - **Separation of Concerns:** Distinct decoupled pipeline layers (`loading`, `processing`, `training`).
 - **Data Catalog Management:** Deterministic data versioning and schema validation via Kedro Catalog (`conf/base/catalog.yml`).
-- **Bayesian Hyperparameter Tuning:** Tree-structured Parzen Estimators (TPE via Hyperopt) over repeated stratified cross-validation.
-- **Code Quality & CI Standards:** Enforced with `Ruff`, `pre-commit`, and comprehensive `pytest` test suites.
+- **Bayesian Hyperparameter Tuning:** Tree-structured Parzen Estimators (TPE via Hyperopt) with 4-fold stratified cross-validation on the training set only.
+- **Code Quality & CI:** `Ruff`, `pre-commit` and `pytest` (data loading, feature engineering, training).
 
 ```mermaid
 flowchart TD
@@ -31,12 +31,12 @@ flowchart TD
 
     subgraph ProcessingPipeline["Pipeline: Feature Engineering"]
         Encode["encode_features()<br>Categorical LabelEncoding & Missing imputation"]
-        Split["split_dataset()<br>Stratified Train/Test Partitioning"]
+        Split["split_dataset()<br>Train/Test split (70/30)"]
     end
 
     subgraph TrainingPipeline["Pipeline: Training & Optimization"]
         HParam["Hyperopt TPE Optimization<br>(learning_rate, num_leaves, subsample)"]
-        CV["Repeated K-Fold Cross-Validation<br>(F1-score metric tracking)"]
+        CV["Stratified 4-fold CV on the training set<br>(F1-score)"]
         Fit["Fit Best LightGBM Model"]
         Eval["Model Evaluation & Metric Artifacts"]
     end
@@ -138,11 +138,12 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) runs automatically on pus
 
 ---
 
-## 📊 Key Results & Engineering Highlights
+## 📊 Scope & Limits
 
-- **LightGBM Binary Classification:** Trained on high-cardinality e-commerce user activity.
-- **Tuning Efficiency:** Hyperopt TPE achieved a **+7.4% boost in F1-score** over default tree parameters within 50 iterations.
-- **Zero Silent Failures:** Fully typed functions (`mypy`/`typing`) and explicit input-output contracts between Kedro nodes.
+- **Context:** MLOps course project at CY Tech (purchase prediction from e-commerce sessions, LightGBM binary classification).
+- **Data:** the course dataset lives in a private Google Cloud Storage bucket and is not redistributed, so the full `kedro run` needs your own GCS credentials and data. The unit tests run on synthetic data and need no cloud access.
+- **Evaluation fix:** an earlier version tuned the hyper-parameters on train + test and then scored on the same test set, which inflates the score. Tuning now uses cross-validation on the training set only; the test set is used once, for the final F1-score.
+- No headline metric is reported here because the dataset cannot be shared to reproduce it.
 
 ---
 

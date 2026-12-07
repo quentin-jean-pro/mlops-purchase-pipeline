@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from sklearn.base import BaseEstimator, clone
 from sklearn.metrics import f1_score
-from sklearn.model_selection import RepeatedKFold
+from sklearn.model_selection import StratifiedKFold
 
 from lightgbm.sklearn import LGBMClassifier
 
@@ -89,9 +89,9 @@ def optimize_hyp(
     X, y = dataset
 
     def objective(params):
-        rep_kfold = RepeatedKFold(n_splits=4, n_repeats=1)
+        kfold = StratifiedKFold(n_splits=4, shuffle=True, random_state=0)
         scores_test = []
-        for train_I, test_I in rep_kfold.split(X):
+        for train_I, test_I in kfold.split(X, y):
             X_fold_train = X.iloc[train_I, :]
             y_fold_train = y.iloc[train_I].values.flatten()
             X_fold_test = X.iloc[test_I, :]
@@ -113,15 +113,13 @@ def optimize_hyp(
 def auto_ml(
     X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray, y_test: np.ndarray, max_evals: int = 40
 ) -> dict[str, BaseEstimator]:
-    X = pd.concat((X_train, X_test))
-    y = pd.concat((y_train, y_test))
-
     opt_models = []
     for model_specs in MODELS:
-        # Finding best hyper-parameters with bayesian optimization
+        # Hyper-parameters are tuned by cross-validation on the training set only:
+        # the test set is kept for the final score, otherwise that score is optimistic.
         optimum_params = optimize_hyp(
             model_specs["model_class"](),
-            dataset=(X, y),
+            dataset=(X_train, y_train.squeeze()),
             search_space=model_specs["params"],
             metric=lambda x, y: -f1_score(x, y),
             max_evals=max_evals,
